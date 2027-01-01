@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### PICO
+
+- `createPicoOpenApiExchange` in `spatial-auth/pico-server` redeems a headset authorization code with PICO's documented account-linking endpoints (`/passport/open/access_token/`, then `/passport/open/userinfo/`), on the global or mainland China host. The subject comes only from PICO's response. Every error, incomplete response or profile mismatch fails closed. An optional atomic `claimCode` hook rejects replays before they reach PICO. A live call with an invalid code is rejected; a real headset sign-in has not been tested yet.
+
 ### Dependencies and validation
 
 - Moved `expo-spatial-auth` to **Expo SDK 59** (`expo` 59.0.7, `expo-modules-core` 59.0.6, `@expo/config-plugins` 59.0.4) and its bundled React Native 0.89.1. The peer ranges are now `expo >=59.0.7 <60` and `react-native >=0.89.1 <0.90`; SDK 58 hosts should stay on the previous release.

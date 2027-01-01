@@ -41,3 +41,87 @@ describe('PICO backend verification contract', () => {
     expect(options.exchangeAndConsume).not.toHaveBeenCalled();
   });
 });
+
+import { createPicoOpenApiExchange } from '../pico-server';
+
+type Call = { url: string; body: URLSearchParams };
+function fakeFetch(responses: unknown[], status = 200) {
+  const calls: Call[] = [];
+  const fn = jest.fn(async (url: string, init: { body: string }) => {
+    calls.push({ url, body: new URLSearchParams(init.body) });
+    const next = responses.shift();
+    return { ok: status >= 200 && status < 300, json: async () => next } as Response;
+  });
+  return { fn: fn as unknown as typeof fetch, calls };
+}
+const tokenOk = { message: 'success', data: { error_code: 0, access_token: 'at-1', open_id: 'oid-1', expires_in: 7200 } };
+const profileOk = { message: 'success', data: { error_code: 0, open_id: 'oid-1', nickname: 'Pat' } };
+const base = { appId: 'pico-app-123', appSecret: 'server-secret', now: () => 1_000 };
+
+describe('PICO open API exchange', () => {
+  it('redeems the code, then reads the profile, and attests app scope and expiry', async () => {
+    const { fn, calls } = fakeFetch([tokenOk, profileOk]);
+    const exchange = createPicoOpenApiExchange({ ...base, fetch: fn });
+    await expect(exchange({ authCode: 'code-1', expectedAppId: 'pico-app-123' })).resolves.toEqual({
+      openUid: 'oid-1', appId: 'pico-app-123', expiresAt: 1_000 + 7_200_000, codeConsumed: true, displayName: 'Pat'
+    });
+    expect(calls[0].url).toBe('https://open-global.picoxr.com/passport/open/access_token/');
+    expect(Object.fromEntries(calls[0].body)).toEqual({
+      client_key: 'pico-app-123', client_secret: 'server-secret', code: 'code-1', grant_type: 'authorization_code'
+    });
+    expect(calls[1].url).toBe('https://open-global.picoxr.com/passport/open/userinfo/');
+    expect(Object.fromEntries(calls[1].body)).toEqual({ open_id: 'oid-1', access_token: 'at-1' });
+  });
+
+  it('works end to end through the verifier', async () => {
+    const { fn } = fakeFetch([tokenOk, profileOk]);
+    const verify = createPicoServerVerifier({
+      expectedAppId: 'pico-app-123', now: () => 2_000,
+      exchangeAndConsume: createPicoOpenApiExchange({ ...base, fetch: fn })
+    });
+    await expect(verify('code-1')).resolves.toEqual({ subject: 'oid-1', name: 'Pat' });
+  });
+
+  it('uses the mainland China host when asked', async () => {
+    const { fn, calls } = fakeFetch([tokenOk, profileOk]);
+    await createPicoOpenApiExchange({ ...base, region: 'chinaMainland', fetch: fn })({ authCode: 'c', expectedAppId: 'pico-app-123' });
+    expect(calls[0].url.startsWith('https://openid.picovr.com/')).toBe(true);
+  });
+
+  it.each([
+    ['expired code (PICO 10007)', [{ message: 'error', data: { error_code: 10007, description: 'Authorization code expired' } }]],
+    ['missing open_id', [{ message: 'success', data: { error_code: 0, access_token: 'at', expires_in: 7200 } }]],
+    ['non-positive expiry', [{ message: 'success', data: { error_code: 0, access_token: 'at', open_id: 'o', expires_in: 0 } }]],
+    ['profile for another user', [tokenOk, { message: 'success', data: { error_code: 0, open_id: 'someone-else' } }]],
+    ['profile error', [tokenOk, { message: 'error', data: { error_code: 10008 } }]],
+    ['malformed body', [null]]
+  ])('fails closed on %s', async (_label, responses) => {
+    const { fn } = fakeFetch(responses as unknown[]);
+    await expect(createPicoOpenApiExchange({ ...base, fetch: fn })({ authCode: 'c', expectedAppId: 'pico-app-123' }))
+      .rejects.toThrow();
+  });
+
+  it('fails closed on HTTP errors and wrong app scope without calling PICO', async () => {
+    const http = fakeFetch([tokenOk], 503);
+    await expect(createPicoOpenApiExchange({ ...base, fetch: http.fn })({ authCode: 'c', expectedAppId: 'pico-app-123' }))
+      .rejects.toThrow('unavailable');
+    const scoped = fakeFetch([tokenOk, profileOk]);
+    await expect(createPicoOpenApiExchange({ ...base, fetch: scoped.fn })({ authCode: 'c', expectedAppId: 'other-app' }))
+      .rejects.toThrow('scope');
+    expect(scoped.calls).toHaveLength(0);
+  });
+
+  it('rejects a replayed code before contacting PICO when claimCode is supplied', async () => {
+    const used = new Set<string>();
+    const claimCode = async (code: string) => (used.has(code) ? false : (used.add(code), true));
+    const { fn, calls } = fakeFetch([tokenOk, profileOk]);
+    const exchange = createPicoOpenApiExchange({ ...base, fetch: fn, claimCode });
+    await exchange({ authCode: 'code-1', expectedAppId: 'pico-app-123' });
+    await expect(exchange({ authCode: 'code-1', expectedAppId: 'pico-app-123' })).rejects.toThrow('already used');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('refuses to start without server credentials', () => {
+    expect(() => createPicoOpenApiExchange({ appId: 'a', appSecret: ' ' })).toThrow('not configured');
+  });
+});

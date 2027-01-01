@@ -7,7 +7,7 @@
 | Provider | Client runtime | Primary API | Credential to backend | Identifier scope | State |
 | --- | --- | --- | --- | --- | --- |
 | Meta Horizon | Quest 3/3S / Horizon app | Kotlin Horizon Users | One-use UserProof nonce + app-scoped user ID | Meta app-scoped | Initial adapter source staged; device verify required |
-| PICO | PICO OS / Expo Android | Existing `@expo-pico/account` | PPS authorization code | PICO openUid subject | Native bridge exists; official server verification outstanding |
+| PICO | PICO OS / Expo Android | Existing `@expo-pico/account` | PPS authorization code | PICO openUid subject | Native bridge exists; server exchange implemented, awaiting headset sign-in test |
 | Google Android XR | Android XR / Credential Manager | Google ID credential | OIDC ID token + client-generated nonce | Google issuer + sub | Native bridge staged; Google provider linking required |
 | Snap Specs | Lens Studio/Snap Cloud | OS-mediated Snap Cloud session | Host-issued, one-use exchange ticket | Snap project/issuer scoped | Design only; do not enable without trusted bridge |
 | Web / iOS | Browser/native app | Better Auth social/email/passkeys | Provider-native callback | Per-provider | Uses host Better Auth implementation |
@@ -66,7 +66,29 @@ if (!response.authCode) throw new Error("PICO authorization code missing");
 
 The standalone package's §getPicoXRProof(picoAccount)§ accepts §@expo-pico/account§ as a host-provided adapter; it is not installed by Spatial Auth itself.
 
-Native platform user ID/profile data are **display-only** until verified by your application's server. Implement `verifyPicoAuthCode` using currently enabled PICO developer services, server-side credentials, official grant/code validation and a verified immutable subject. Different PICO PPS SDK generations use different surfaces; the app's actual configured PPS version governs the exchange. The library does not fabricate an unknown PICO token exchange URL.
+Native platform user ID/profile data are **display-only** until verified by your application's server. `spatial-auth/pico-server` does that verification with PICO's documented account-linking exchange:
+
+1. `POST /passport/open/access_token/` with `client_key` (App ID), `client_secret` (App Secret), the device's `code` and `grant_type=authorization_code`.
+2. `POST /passport/open/userinfo/` with the returned `open_id` and `access_token`. The profile must carry the same `open_id`.
+
+The host is `https://open-global.picoxr.com` outside mainland China and `https://openid.picovr.com` inside it. The App ID and App Secret are on the PPS Development Platform's **App Information** page. Keep the secret in server environment variables only.
+
+```ts
+import { createPicoOpenApiExchange, createPicoServerVerifier } from "spatial-auth/pico-server";
+
+const verifyPicoAuthCode = createPicoServerVerifier({
+  expectedAppId: process.env.PICO_PLATFORM_APP_ID!,
+  exchangeAndConsume: createPicoOpenApiExchange({
+    appId: process.env.PICO_PLATFORM_APP_ID!,
+    appSecret: process.env.PICO_PLATFORM_APP_SECRET!,
+    region: process.env.PICO_REGION === "chinaMainland" ? "chinaMainland" : "global",
+    // Optional: reject replays before they reach PICO. Must be atomic.
+    claimCode: (code) => codeStore.claimOnce(code),
+  }),
+});
+```
+
+Any PICO error, missing field, expired token or profile mismatch rejects the proof. PICO also refuses a code that was already redeemed.
 
 If verification cannot be completed with the approved service, PICO linking/sign-in must remain disabled with clear `PROVIDER_NOT_CONFIGURED` errors. Do not "temporarily" compare `openUid` from the headset as a bypass.
 
