@@ -1,0 +1,11 @@
+{
+  "name": "spatial-auth-android-host",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "expo": "58.1.5",
+    "expo-spatial-auth": "file:../../packages/expo-spatial-auth",
+    "react": "19.3.0",
+    "react-native": "0.88.2"
+  }
+}

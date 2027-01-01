@@ -7,3 +7,6 @@ node_modules/
 .env.*
 !.env.example
 coverage/
+fixtures/android-host/android/
+fixtures/android-host/ios/
+fixtures/android-host/package-lock.json

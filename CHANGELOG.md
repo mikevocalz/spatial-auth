@@ -6,7 +6,7 @@
 
 - Updated Better Auth and its core together to 1.7.32, Expo SDK 58 to 58.1.5, and the Expo-bundled React Native version to 0.88.2.
 - Updated Jest and ESLint to their current compatible releases and migrated ESLint to flat configuration.
-- Added dependency audits to CI and a signed local Google OIDC fixture covering link, conflict and reauthentication.
+- Added dependency audits, a signed local Google OIDC fixture, and an Android host build/APK isolation gate.
 
 ### Providers
 

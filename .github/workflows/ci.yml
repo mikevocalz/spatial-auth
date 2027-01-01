@@ -29,3 +29,36 @@ jobs:
         run: node scripts/verify-package-boundaries.mjs
       - name: Lint
         run: npm run lint
+
+  android-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: js-contracts
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1" "cmdline-tools;latest"
+      - name: Install locked JavaScript dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Expo package and prebuild the host
+        run: |
+          npm run build --workspace=expo-spatial-auth
+          template=$(npm pack expo-template-bare-minimum@58.0.41 --ignore-scripts --pack-destination "$RUNNER_TEMP" --silent)
+          ./node_modules/.bin/expo prebuild fixtures/android-host --platform android --no-install --template "$RUNNER_TEMP/$template" --skip-dependency-update expo,react,react-native,expo-spatial-auth
+      - name: Compile all device flavors
+        working-directory: fixtures/android-host/android
+        run: ./gradlew --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64 :app:assembleMobileDebug :app:assembleQuestDebug :app:assemblePicoDebug :app:assembleAndroidXRDebug
+      - name: Inspect APK provider isolation
+        run: bash scripts/verify-android-apks.sh
