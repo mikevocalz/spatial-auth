@@ -93,6 +93,16 @@ test('migrates the exact old generated stanza and preserves later host additions
   assert.match(result, /end platform runtime/);
 });
 
+test('upgrades a previous-release Google ID pin to the current coordinate exactly once', async () => {
+  const options = { googleAndroidXR: true, googleFlavor: 'androidXR' };
+  const previous = (await apply(original, options)).replace('googleid:1.2.1', 'googleid:1.1.1');
+  assert.match(previous, /googleid:1\.1\.1/);
+  const result = await apply(previous, options);
+  assert.doesNotMatch(result, /googleid:1\.1\.1/);
+  assert.equal((result.match(/googleid:1\.2\.1/g) ?? []).length, 1);
+  assert.equal(result, await apply(original, options));
+});
+
 test('removes a legacy CRLF stanza without altering host bytes', async () => {
   const host = original.replaceAll('\n', '\r\n');
   assert.equal(await apply(host + legacy.replaceAll('\n', '\r\n')), host);

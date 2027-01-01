@@ -92,7 +92,7 @@ Android XR Credential Manager -> Google ID Token
 - Provider subject (`sub`) is the stable key. Email is profile/communication data and may change; matching email should never blindly overwrite existing app accounts.
 - Prompt for user consent and use only the scopes required for sign-in; Drive/Calendar permissions belong to separate authorization APIs.
 
-The installed Expo SDK's Kotlin compiler compatibility must be verified against Credential Manager/Google ID library metadata. A dependency that is "latest" but compiled with an unsupported Kotlin metadata version **cannot** ship. Current staged pins reflect compatibility work and must be reevaluated with CI and actual Android XR build tooling.
+The installed Expo SDK's Kotlin compiler compatibility must be verified against Credential Manager/Google ID library metadata. A dependency that is "latest" but compiled with an unsupported Kotlin metadata version **cannot** ship. With Expo SDK 59 (Kotlin 2.3.21) the module uses Credential Manager 1.6.0 and Google ID 1.2.1; all four fixture flavors must compile in the Android CI job before any pin changes. This is build evidence, not Android XR device acceptance.
 
 References:
 - https://developer.android.com/identity/sign-in/credential-manager-siwg

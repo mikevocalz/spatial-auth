@@ -12,7 +12,7 @@ def safeExtGet = { prop, fallback ->
 
 android {
     namespace "expo.modules.spatialauth"
-    compileSdk safeExtGet('compileSdkVersion', 36)
+    compileSdk safeExtGet('compileSdkVersion', 37)
     defaultConfig {
         def metaAppId = project.findProperty("horizonAppId") ?: ""
         buildConfigField "String", "META_HORIZON_APP_ID", "\"${metaAppId}\""
@@ -28,8 +28,8 @@ dependencies {
     compileOnly "com.meta.horizon.platform.sdk:core-kotlin:0.2.2"
     compileOnly "com.meta.horizon.platform.sdk:users-kotlin:0.2.2"
 
-    // Credential Manager 1.6.0; Google ID pinned to 1.1.1 for Expo Kotlin 2.2 metadata compatibility.
+    // Credential Manager 1.6.0 (latest stable); Google ID 1.2.1 is readable by the Kotlin 2.3 toolchain shipped with Expo SDK 59.
     compileOnly "androidx.credentials:credentials:1.6.0"
     compileOnly "androidx.credentials:credentials-play-services-auth:1.6.0"
-    compileOnly "com.google.android.libraries.identity.googleid:googleid:1.1.1"
+    compileOnly "com.google.android.libraries.identity.googleid:googleid:1.2.1"
 }

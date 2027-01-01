@@ -16,14 +16,18 @@ const META_COORDINATES = [
 const GOOGLE_COORDINATES = [
   'androidx.credentials:credentials:1.6.0',
   'androidx.credentials:credentials-play-services-auth:1.6.0',
-  'com.google.android.libraries.identity.googleid:googleid:1.1.1',
+  'com.google.android.libraries.identity.googleid:googleid:1.2.1',
 ];
+/** Coordinates written by earlier plugin releases; recognized only so regeneration can replace them. */
+const LEGACY_COORDINATES = ['com.google.android.libraries.identity.googleid:googleid:1.1.1'];
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Remove only our exact generated stanza, including the original unclosed format. */
 function removeGeneratedRuntime(contents: string): string {
-  const coordinates = [...META_COORDINATES, ...GOOGLE_COORDINATES].map(escapeRegex).join('|');
+  const coordinates = [...META_COORDINATES, ...GOOGLE_COORDINATES, ...LEGACY_COORDINATES]
+    .map(escapeRegex)
+    .join('|');
   const stanza = new RegExp(
     '\\r?\\n' + escapeRegex(MARKER) + '\\r?\\n' +
     '(?:' + escapeRegex(QUEST_GRADLE) + '\\r?\\n)?' +

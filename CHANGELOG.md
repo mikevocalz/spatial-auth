@@ -4,7 +4,10 @@
 
 ### Dependencies and validation
 
-- Updated Better Auth and its core together to 1.7.32, Expo SDK 58 to 58.1.5, and the Expo-bundled React Native version to 0.88.2.
+- Moved `expo-spatial-auth` to **Expo SDK 59** (`expo` 59.0.7, `expo-modules-core` 59.0.6, `@expo/config-plugins` 59.0.4) and its bundled React Native 0.89.1. The peer ranges are now `expo >=59.0.7 <60` and `react-native >=0.89.1 <0.90`; SDK 58 hosts should stay on the previous release.
+- Updated Google ID to 1.2.1, which the Kotlin 2.3 toolchain in SDK 59 can read. Regenerating a prior prebuild replaces the old 1.1.1 pin in place. Credential Manager stays on 1.6.0, the latest stable release.
+- Android CI now prebuilds from the SDK 59 bare template with NDK 28.2 (compileSdk 37, AGP 9.2, Kotlin 2.3.21).
+- Better Auth and its core stay pinned together at 1.7.32.
 - Updated Jest and ESLint to their current compatible releases and migrated ESLint to flat configuration.
 - Added dependency audits, a signed local Google OIDC fixture, and an Android host build/APK isolation gate.
 

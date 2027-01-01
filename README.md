@@ -67,7 +67,7 @@ docs/
 
 ## Install / develop
 
-Prerequisites: Node 22.13+, TypeScript, a running **Better Auth application**, Expo SDK 58-compatible Android build environment for native adapters, and active developer app credentials for each platform being enabled.
+Prerequisites: Node 22.13+, TypeScript, a running **Better Auth application**, Expo SDK 59 Android build environment (JDK 17, Android SDK 37, NDK 28.2) for native adapters, and active developer app credentials for each platform being enabled.
 
 ```bash
 git clone https://github.com/mikevocalz/spatial-auth.git

@@ -51,13 +51,13 @@ jobs:
         with:
           packages: ""
       - name: Install Android SDK components
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1" "cmdline-tools;latest"
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358" "cmake;3.22.1" "cmdline-tools;latest"
       - name: Install locked JavaScript dependencies
         run: npm ci --ignore-scripts
       - name: Build Expo package and prebuild the host
         run: |
           npm run build --workspace=expo-spatial-auth
-          template=$(npm pack expo-template-bare-minimum@58.0.41 --ignore-scripts --pack-destination "$RUNNER_TEMP" --silent)
+          template=$(npm pack expo-template-bare-minimum@59.0.7 --ignore-scripts --pack-destination "$RUNNER_TEMP" --silent)
           ./node_modules/.bin/expo prebuild fixtures/android-host --platform android --no-install --template "$RUNNER_TEMP/$template" --skip-dependency-update expo,react,react-native,expo-spatial-auth
       - name: Compile all device flavors
         working-directory: fixtures/android-host/android
