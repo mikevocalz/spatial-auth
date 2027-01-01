@@ -8,6 +8,10 @@ export type AttestedPicoIdentity = {
   /** True only if the backend has consumed this authorization code once. */
   codeConsumed: true;
   displayName?: string;
+  /** HTTPS URL of the PICO profile picture, when the user has one. */
+  avatarUrl?: string;
+  /** Scopes PICO granted with this code (for example `user_info`). */
+  scopes?: string[];
 };
 export type PicoServerCodeExchange = (input: {
   authCode: string;
@@ -66,6 +70,15 @@ export function createPicoOpenApiExchange(options: {
     return data;
   }
   const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined);
+  const httpsUrl = (value: unknown) => {
+    const raw = text(value);
+    if (!raw || raw.length > 2048) return undefined;
+    try {
+      return new URL(raw).protocol === 'https:' ? raw : undefined;
+    } catch {
+      return undefined;
+    }
+  };
 
   return async ({ authCode, expectedAppId }) => {
     if (expectedAppId !== appId) throw new Error('PICO app scope mismatch');
@@ -82,12 +95,17 @@ export function createPicoOpenApiExchange(options: {
     const issuedAt = now();
     const profile = await post('/passport/open/userinfo/', { open_id: openId, access_token: accessToken });
     if (text(profile.open_id) !== openId) throw new Error('PICO profile does not match token');
+    // PICO echoes the requesting app's client_key; a different app means a crossed token.
+    if (profile.client_key !== undefined && profile.client_key !== appId) throw new Error('PICO profile app mismatch');
+    const scopes = (text(token.scope) ?? '').split(/[\s,]+/).filter(Boolean).slice(0, 32);
     return {
       openUid: openId,
-      appId, // the code was redeemed with this app's client_key, so PICO scoped it to this app
+      appId, // redeemed with this app's client_key, and confirmed by the profile when PICO echoes it
       expiresAt: issuedAt + expiresIn * 1000,
       codeConsumed: true,
-      displayName: text(profile.nickname)
+      displayName: text(profile.nickname)?.slice(0, 256),
+      avatarUrl: httpsUrl(profile.avatar),
+      scopes
     };
   };
 }
@@ -115,7 +133,12 @@ export function createPicoServerVerifier(options: {
           result.expiresAt <= timestamp) {
         throw new Error('PICO identity proof rejected');
       }
-      return { subject: result.openUid, name: result.displayName };
+      return {
+        subject: result.openUid,
+        name: result.displayName,
+        image: result.avatarUrl,
+        scopes: result.scopes
+      };
     } catch {
       throw new Error('PICO identity proof rejected');
     }

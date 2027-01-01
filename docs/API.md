@@ -119,13 +119,13 @@ This response is not evidence of real headset compatibility until actual proof v
 Requires: an authoritative Better Auth session created less than five minutes ago, plus new provider proof. A shorter host `session.freshAge` is honored; setting it to zero does not disable this limit. The endpoint rechecks the session after proof verification and respects the host’s account-linking and user-validation policies. With same request body as above, successful response is:
 
 ```json
-{ "linked": true, "alreadyLinked": false }
+{ "linked": true, "alreadyLinked": false, "user": { "id": "…", "name": "Alex", "image": "https://…/avatar.png" } }
 ```
 
 Repeated link to identical same-user identity should return:
 
 ```json
-{ "linked": true, "alreadyLinked": true }
+{ "linked": true, "alreadyLinked": true, "user": { "id": "…", "name": "Alex", "image": "https://…/avatar.png" } }
 ```
 
 If the provider identity is already associated with a different user:

@@ -2,9 +2,22 @@
 export interface VerifiedXRIdentity {
   /** Immutable, platform-assigned subject from server-side validation, never from the client body. */
   subject: string;
+  /** Display name from the platform's verified profile. */
   name?: string;
+  /** HTTPS profile picture URL from the platform's verified profile. */
   image?: string | null;
+  /** Scopes the platform granted; stored on the Better Auth account row. */
+  scopes?: string[];
 }
+
+/**
+ * How a verified platform profile updates an existing Better Auth user on
+ * link or sign-in. New users always start with it.
+ * - `if-empty` (default): set `name`/`image` only when the user has none.
+ * - `always`: replace them with the platform's current values.
+ * - `never`: leave the user record alone.
+ */
+export type ProfileSync = 'if-empty' | 'always' | 'never';
 
 export type XRProof =
   | { provider: 'pico'; authCode: string }
@@ -12,6 +25,8 @@ export type XRProof =
   | { provider: 'snap-specs'; ticket: string };
 
 export interface XRVerification {
+  /** Profile update policy for existing users (default `if-empty`). */
+  profileSync?: ProfileSync;
   /**
    * Inspect the host database's actual UNIQUE(providerId, accountId) constraint,
    * using its mapped table/column names. Return true only when it is enforced.

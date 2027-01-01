@@ -9,7 +9,7 @@ import { spatialAuth } from '../build/src/server.js';
 const databases = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
-async function setup({ verifyPicoAuthCode, databaseHooks, constraintCheck, ...overrides } = {}) {
+async function setup({ verifyPicoAuthCode, databaseHooks, constraintCheck, profileSync, ...overrides } = {}) {
   const db = new DatabaseSync(':memory:');
   databases.push(db);
   const options = {
@@ -21,6 +21,7 @@ async function setup({ verifyPicoAuthCode, databaseHooks, constraintCheck, ...ov
     session: { cookieCache: { enabled: true } },
     databaseHooks,
     plugins: [spatialAuth({
+      profileSync,
       verifyPicoAuthCode: verifyPicoAuthCode ?? (async code => ({ subject: code })),
       verifyAccountBindingConstraints: constraintCheck === undefined ? async () => {
         const table = overrides.account?.modelName ?? 'account';
@@ -115,7 +116,9 @@ test('two current users racing to link the same identity get one success and one
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM user').get().count, 2);
   const repeat = await request('/spatial-auth/link', proof, winner.cookie);
   assert.equal(repeat.status, 200);
-  assert.deepEqual(await repeat.json(), { linked: true, alreadyLinked: true });
+  const repeated = await repeat.json();
+  assert.deepEqual({ linked: repeated.linked, alreadyLinked: repeated.alreadyLinked, userId: repeated.user.id },
+    { linked: true, alreadyLinked: true, userId: winner.user.id });
   const signedIn = await request('/spatial-auth/sign-in', proof);
   assert.equal(signedIn.status, 200);
   assert.equal((await signedIn.json()).user.id, winner.user.id);
@@ -398,4 +401,59 @@ test('Google linking and reauthentication retain the canonical user with verifie
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+// Verified PICO profile → Better Auth user/account.
+const picoProfile = (name, image, scopes = ['user_info']) => async code => ({ subject: code, name, image, scopes });
+const userRow = (db, id) => db.prepare('select name, image from user where id = ?').get(id);
+const picoScope = (db, userId) => db.prepare("select scope from account where userId = ? and providerId = 'pico'").get(userId)?.scope;
+
+test('a new PICO user starts with the verified nickname, avatar and granted scope', async () => {
+  const { db, request } = await setup({ verifyPicoAuthCode: picoProfile('Pat', 'https://cdn.example.invalid/pat.png') });
+  const response = await request('/spatial-auth/sign-in', { provider: 'pico', authCode: 'pico-subject-new' });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual({ name: body.user.name, image: body.user.image }, { name: 'Pat', image: 'https://cdn.example.invalid/pat.png' });
+  assert.deepEqual({ ...userRow(db, body.user.id) }, { name: 'Pat', image: 'https://cdn.example.invalid/pat.png' });
+  assert.equal(picoScope(db, body.user.id), 'user_info');
+});
+
+test('linking PICO fills a missing photo but keeps the email user\'s own name', async () => {
+  const { db, request } = await setup({ verifyPicoAuthCode: picoProfile('Pat', 'https://cdn.example.invalid/pat.png') });
+  const current = await member(request, 'alex');
+  const response = await request('/spatial-auth/link', { provider: 'pico', authCode: 'pico-subject-link' }, current.cookie);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.linked, true);
+  assert.deepEqual(body.user, { id: current.user.id, name: 'alex', image: 'https://cdn.example.invalid/pat.png' });
+  assert.deepEqual({ ...userRow(db, current.user.id) }, { name: 'alex', image: 'https://cdn.example.invalid/pat.png' });
+  assert.equal(picoScope(db, current.user.id), 'user_info');
+});
+
+test('a user\'s own photo is never replaced under the default policy', async () => {
+  const { db, request } = await setup({ verifyPicoAuthCode: picoProfile('Pat', 'https://cdn.example.invalid/pat.png') });
+  const current = await member(request, 'sam');
+  db.prepare('update user set image = ? where id = ?').run('https://example.invalid/mine.png', current.user.id);
+  await request('/spatial-auth/link', { provider: 'pico', authCode: 'pico-subject-keep' }, current.cookie);
+  assert.equal(userRow(db, current.user.id).image, 'https://example.invalid/mine.png');
+  const again = await request('/spatial-auth/sign-in', { provider: 'pico', authCode: 'pico-subject-keep' });
+  assert.equal((await again.json()).user.image, 'https://example.invalid/mine.png');
+});
+
+test('profileSync "always" refreshes name and photo on each PICO sign-in; "never" leaves them', async () => {
+  let current = picoProfile('Old nick', 'https://cdn.example.invalid/old.png');
+  const always = await setup({ verifyPicoAuthCode: code => current(code), profileSync: 'always' });
+  const first = await (await always.request('/spatial-auth/sign-in', { provider: 'pico', authCode: 'pico-subject-sync' })).json();
+  current = picoProfile('New nick', 'https://cdn.example.invalid/new.png', ['user_info', 'friends']);
+  const second = await (await always.request('/spatial-auth/sign-in', { provider: 'pico', authCode: 'pico-subject-sync' })).json();
+  assert.equal(second.user.id, first.user.id);
+  assert.deepEqual({ ...userRow(always.db, first.user.id) }, { name: 'New nick', image: 'https://cdn.example.invalid/new.png' });
+  assert.equal(picoScope(always.db, first.user.id), 'user_info,friends');
+
+  let later = picoProfile('First', 'https://cdn.example.invalid/first.png');
+  const never = await setup({ verifyPicoAuthCode: code => later(code), profileSync: 'never' });
+  const a = await (await never.request('/spatial-auth/sign-in', { provider: 'pico', authCode: 'pico-subject-never' })).json();
+  later = picoProfile('Second', 'https://cdn.example.invalid/second.png');
+  await never.request('/spatial-auth/sign-in', { provider: 'pico', authCode: 'pico-subject-never' });
+  assert.deepEqual({ ...userRow(never.db, a.user.id) }, { name: 'First', image: 'https://cdn.example.invalid/first.png' });
 });

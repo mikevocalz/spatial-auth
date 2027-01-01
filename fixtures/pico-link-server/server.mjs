@@ -18,6 +18,22 @@ const env = Object.fromEntries(readFileSync(new URL('.env', root), 'utf8').split
 const appId = env.PICO_PLATFORM_APP_ID, appSecret = env.PICO_PLATFORM_APP_SECRET;
 if (!appId || !appSecret) throw new Error('PICO_PLATFORM_APP_ID / PICO_PLATFORM_APP_SECRET missing from .env');
 
+// PICO_LOG_SHAPE=1 logs the field names and value types (never values) of
+// PICO's account-service responses, to see what a real sign-in returns.
+if (process.env.PICO_LOG_SHAPE === '1') {
+  const realFetch = globalThis.fetch;
+  const shape = v => v === null ? 'null' : Array.isArray(v) ? `array(${v.length})`
+    : typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shape(x)]))
+    : typeof v === 'string' ? `string(${v.length})` : typeof v;
+  globalThis.fetch = async (url, init) => {
+    const res = await realFetch(url, init);
+    if (/picoxr\.com|picovr\.com/.test(String(url))) {
+      res.clone().json().then(b => console.log('PICO', new URL(String(url)).pathname, JSON.stringify(shape(b))), () => {});
+    }
+    return res;
+  };
+}
+
 const PORT = Number(process.env.PORT ?? 3000);
 const dbPath = new URL('fixtures/pico-link-server/link-test.sqlite', root).pathname;
 const db = new DatabaseSync(dbPath);

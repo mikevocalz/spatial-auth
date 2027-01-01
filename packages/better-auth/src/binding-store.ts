@@ -3,7 +3,7 @@ import type { AuthContext, User } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { runWithTransaction } from '@better-auth/core/context';
 import type { AccountOwner, BindingStore, LinkStore, VerifiedSubject } from './identity-binding';
-import type { VerifiedXRIdentity, XRVerification } from './types';
+import type { ProfileSync, VerifiedXRIdentity, XRVerification } from './types';
 
 /** An adapter's schema check alone does not establish database uniqueness. */
 export async function requireBindingDatabase(context: AuthContext, options: XRVerification): Promise<void> {
@@ -24,7 +24,8 @@ export function createBindingStore(
   verified: VerifiedXRIdentity
 ): BindingStore<User> & LinkStore {
   async function link(identity: VerifiedSubject, userId: string): Promise<void> {
-    const account = await context.internalAdapter.linkAccount({ ...identity, userId });
+    const scope = verified.scopes?.length ? verified.scopes.join(',') : undefined;
+    const account = await context.internalAdapter.linkAccount({ ...identity, userId, ...(scope ? { scope } : {}) });
     if (!account || account.userId !== userId || account.providerId !== identity.providerId ||
         account.accountId !== identity.accountId) {
       throw new APIError('FORBIDDEN', { message: 'Spatial account binding was rejected' });
@@ -59,4 +60,46 @@ export function createBindingStore(
     }),
     link: async (identity, userId) => await runWithTransaction(context.adapter, () => link(identity, userId)),
   };
+}
+
+/**
+ * Applies a verified platform profile to an existing user and refreshes the
+ * provider account's granted scopes. Best effort: a profile write never turns
+ * a successful verification into a failed sign-in or link.
+ */
+export async function syncVerifiedProfile(
+  context: AuthContext,
+  user: Pick<User, 'id' | 'name' | 'image'>,
+  identity: VerifiedSubject,
+  verified: VerifiedXRIdentity,
+  mode: ProfileSync = 'if-empty'
+): Promise<Pick<User, 'name' | 'image'>> {
+  const next: { name?: string; image?: string } = {};
+  const name = verified.name?.trim();
+  const image = verified.image?.trim();
+  const placeholderName = !user.name || user.name === 'Spatial user';
+  if (mode === 'always') {
+    if (name && name !== user.name) next.name = name;
+    if (image && image !== user.image) next.image = image;
+  } else if (mode === 'if-empty') {
+    if (name && placeholderName) next.name = name;
+    if (image && !user.image) next.image = image;
+  }
+  try {
+    if (Object.keys(next).length) await context.internalAdapter.updateUser(user.id, next);
+    if (verified.scopes?.length) {
+      await context.adapter.update({
+        model: 'account',
+        where: [
+          { field: 'providerId', value: identity.providerId },
+          { field: 'accountId', value: identity.accountId },
+          { field: 'userId', value: user.id },
+        ],
+        update: { scope: verified.scopes.join(','), updatedAt: new Date() },
+      });
+    }
+  } catch {
+    return { name: user.name, image: user.image };
+  }
+  return { name: next.name ?? user.name, image: next.image ?? user.image };
 }

@@ -3,7 +3,7 @@ import { APIError, createAuthEndpoint, formCsrfMiddleware, getAuthoritativeSessi
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import type { VerifiedXRIdentity, XRVerification } from './types';
-import { createBindingStore, requireBindingDatabase } from './binding-store';
+import { createBindingStore, requireBindingDatabase, syncVerifiedProfile } from './binding-store';
 import { IdentityBindingError, linkVerifiedAccount, resolveVerifiedAccount } from './identity-binding';
 
 const proofSchema = z.discriminatedUnion('provider', [
@@ -119,10 +119,16 @@ export function spatialAuth(options: XRVerification) {
         async (ctx) => {
           await requireBindingDatabase(ctx.context, options);
           const { providerId, accountId, verified } = await verify(ctx.body, options);
-          const { user, created } = await resolveVerifiedAccount(
+          const resolved = await resolveVerifiedAccount(
             { providerId, accountId }, createBindingStore(ctx.context, verified)
           );
-          if (!created) await checkUserPolicy(ctx, user, 'sign-in');
+          let user = resolved.user;
+          if (!resolved.created) {
+            await checkUserPolicy(ctx, user, 'sign-in');
+            user = { ...user, ...(await syncVerifiedProfile(
+              ctx.context, user, { providerId, accountId }, verified, options.profileSync
+            )) };
+          }
 
           const session = await ctx.context.internalAdapter.createSession(user.id);
           if (!session) {
@@ -131,7 +137,7 @@ export function spatialAuth(options: XRVerification) {
           await setSessionCookie(ctx, { session, user });
           // Mobile clients should use the Better Auth Expo client integration to
           // persist sessions securely; never put platform credentials into cookies.
-          return ctx.json({ token: session.token, user: { id: user.id, name: user.name } });
+          return ctx.json({ token: session.token, user: { id: user.id, name: user.name, image: user.image ?? null } });
         }
       ),
       xrLink: createAuthEndpoint(
@@ -153,7 +159,10 @@ export function spatialAuth(options: XRVerification) {
             const result = await linkVerifiedAccount(
               { providerId, accountId }, current.user.id, createBindingStore(ctx.context, verified)
             );
-            return ctx.json({ linked: true, alreadyLinked: result === 'already-linked' });
+            const profile = await syncVerifiedProfile(
+              ctx.context, current.user, { providerId, accountId }, verified, options.profileSync
+            );
+            return ctx.json({ linked: true, alreadyLinked: result === 'already-linked', user: { id: current.user.id, ...profile } });
           } catch (error) {
             if (error instanceof IdentityBindingError && error.code === 'ACCOUNT_CONFLICT') {
               throw new APIError('CONFLICT', {

@@ -88,7 +88,26 @@ const verifyPicoAuthCode = createPicoServerVerifier({
 });
 ```
 
-Any PICO error, missing field, expired token or profile mismatch rejects the proof. PICO also refuses a code that was already redeemed.
+Any PICO error, missing field, expired token or profile mismatch rejects the proof. PICO also refuses a code that was already redeemed. PICO's profile response echoes the requesting App ID as `client_key`; a different value rejects the proof.
+
+### PICO profile fields
+
+What PICO returns to the server for a signed-in user (observed from a real sign-in, January 2027):
+
+| PICO field | Spatial Auth | Stored on |
+|---|---|---|
+| `open_id` | account subject | `account.accountId` |
+| `nickname` | `name` | `user.name` |
+| `avatar` (HTTPS image URL on PICO's CDN) | `image` | `user.image` |
+| `scope` (for example `user_info`) | `scopes` | `account.scope` |
+
+A new PICO user starts with the nickname and avatar. For an existing user, `spatialAuth({ profileSync })` decides what happens on link and sign-in:
+
+- `if-empty` (default): fill `name` and `image` only when the user has none (an email user keeps their own name; a missing photo becomes the PICO avatar).
+- `always`: replace them with PICO's current values on every PICO sign-in.
+- `never`: leave the user record alone.
+
+Avatar URLs that are not HTTPS are dropped. PICO does not give apps its 3D avatars, age or email through this exchange. The device can read the age gate (`getAdultStatus()` in `@expo-pico/account`), but that value is not server-verified, so Spatial Auth does not store it.
 
 If verification cannot be completed with the approved service, PICO linking/sign-in must remain disabled with clear `PROVIDER_NOT_CONFIGURED` errors. Do not "temporarily" compare `openUid` from the headset as a bypass.
 

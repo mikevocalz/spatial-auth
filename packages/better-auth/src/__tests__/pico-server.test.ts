@@ -54,8 +54,15 @@ function fakeFetch(responses: unknown[], status = 200) {
   });
   return { fn: fn as unknown as typeof fetch, calls };
 }
-const tokenOk = { message: 'success', data: { error_code: 0, access_token: 'at-1', open_id: 'oid-1', expires_in: 7200 } };
-const profileOk = { message: 'success', data: { error_code: 0, open_id: 'oid-1', nickname: 'Pat' } };
+// Shapes captured from a real PICO sign-in (values replaced).
+const tokenOk = { message: 'success', data: {
+  error_code: 0, description: '', access_token: 'at-1', open_id: 'oid-1', expires_in: 7200,
+  refresh_token: 'rt-1', refresh_expires_in: 2592000, scope: 'user_info', session_index: 's', log_id: 'l'
+} };
+const AVATAR = 'https://cdn.example.invalid/avatar/oid-1.png';
+const profileOk = { message: 'success', data: {
+  error_code: 0, description: '', open_id: 'oid-1', nickname: 'Pat', avatar: AVATAR, client_key: 'pico-app-123', log_id: 'l'
+} };
 const base = { appId: 'pico-app-123', appSecret: 'server-secret', now: () => 1_000 };
 
 describe('PICO open API exchange', () => {
@@ -63,7 +70,8 @@ describe('PICO open API exchange', () => {
     const { fn, calls } = fakeFetch([tokenOk, profileOk]);
     const exchange = createPicoOpenApiExchange({ ...base, fetch: fn });
     await expect(exchange({ authCode: 'code-1', expectedAppId: 'pico-app-123' })).resolves.toEqual({
-      openUid: 'oid-1', appId: 'pico-app-123', expiresAt: 1_000 + 7_200_000, codeConsumed: true, displayName: 'Pat'
+      openUid: 'oid-1', appId: 'pico-app-123', expiresAt: 1_000 + 7_200_000, codeConsumed: true,
+      displayName: 'Pat', avatarUrl: AVATAR, scopes: ['user_info']
     });
     expect(calls[0].url).toBe('https://open-global.picoxr.com/passport/open/access_token/');
     expect(Object.fromEntries(calls[0].body)).toEqual({
@@ -79,7 +87,7 @@ describe('PICO open API exchange', () => {
       expectedAppId: 'pico-app-123', now: () => 2_000,
       exchangeAndConsume: createPicoOpenApiExchange({ ...base, fetch: fn })
     });
-    await expect(verify('code-1')).resolves.toEqual({ subject: 'oid-1', name: 'Pat' });
+    await expect(verify('code-1')).resolves.toEqual({ subject: 'oid-1', name: 'Pat', image: AVATAR, scopes: ['user_info'] });
   });
 
   it('uses the mainland China host when asked', async () => {
@@ -119,6 +127,32 @@ describe('PICO open API exchange', () => {
     await exchange({ authCode: 'code-1', expectedAppId: 'pico-app-123' });
     await expect(exchange({ authCode: 'code-1', expectedAppId: 'pico-app-123' })).rejects.toThrow('already used');
     expect(calls).toHaveLength(2);
+  });
+
+  it('rejects a profile PICO issued to a different app', async () => {
+    const crossed = { message: 'success', data: { ...profileOk.data, client_key: 'someone-elses-app' } };
+    const { fn } = fakeFetch([tokenOk, crossed]);
+    await expect(createPicoOpenApiExchange({ ...base, fetch: fn })({ authCode: 'c', expectedAppId: 'pico-app-123' }))
+      .rejects.toThrow('app mismatch');
+  });
+
+  it.each([
+    ['plain http', 'http://cdn.example.invalid/a.png'],
+    ['javascript URL', 'javascript:alert(1)'],
+    ['not a URL', 'avatar.png'],
+    ['empty', ''],
+  ])('drops a %s avatar but keeps the identity', async (_label, avatar) => {
+    const { fn } = fakeFetch([tokenOk, { message: 'success', data: { ...profileOk.data, avatar } }]);
+    const r = await createPicoOpenApiExchange({ ...base, fetch: fn })({ authCode: 'c', expectedAppId: 'pico-app-123' });
+    expect(r.openUid).toBe('oid-1');
+    expect(r.avatarUrl).toBeUndefined();
+  });
+
+  it('accepts a profile without client_key and without a nickname or avatar', async () => {
+    const bare = { message: 'success', data: { error_code: 0, open_id: 'oid-1' } };
+    const { fn } = fakeFetch([{ message: 'success', data: { ...tokenOk.data, scope: '' } }, bare]);
+    await expect(createPicoOpenApiExchange({ ...base, fetch: fn })({ authCode: 'c', expectedAppId: 'pico-app-123' }))
+      .resolves.toMatchObject({ openUid: 'oid-1', displayName: undefined, avatarUrl: undefined, scopes: [] });
   });
 
   it('refuses to start without server credentials', () => {
