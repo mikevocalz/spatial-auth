@@ -48,6 +48,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
       - name: Install Android SDK components
         run: sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1" "cmdline-tools;latest"
       - name: Install locked JavaScript dependencies
