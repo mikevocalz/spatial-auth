@@ -25,6 +25,6 @@ for (const [entry, names] of Object.entries(expected)) {
 
 test('Better Auth and core remain pinned to the audited API version', () => {
   const pkg = require('spatial-auth/package.json');
-  assert.equal(pkg.peerDependencies['better-auth'], '1.7.7');
-  assert.equal(pkg.dependencies['@better-auth/core'], '1.7.7');
+  assert.equal(pkg.peerDependencies['better-auth'], '1.7.32');
+  assert.equal(pkg.dependencies['@better-auth/core'], '1.7.32');
 });

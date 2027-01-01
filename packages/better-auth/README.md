@@ -12,4 +12,4 @@ Read the repository [README](../../README.md), [API reference](../../docs/API.md
 
 **Status:** alpha. Not production-authenticated on all devices.
 
-This integration is pinned to Better Auth and `@better-auth/core` 1.7.7. Upgrade them together after rerunning the handler and database tests. `npm test` runs unit tests and real Better Auth request-handler tests against disposable SQLite databases. Provider proofs are fixtures; production database, provider service, and device tests remain required.
+This integration is pinned to Better Auth and `@better-auth/core` 1.7.32. Upgrade them together after rerunning the handler and database tests. `npm test` runs unit tests and real Better Auth request-handler tests against disposable SQLite databases. Provider proofs are fixtures; production database, provider service, and device tests remain required.

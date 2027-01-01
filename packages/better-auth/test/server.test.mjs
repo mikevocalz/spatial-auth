@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { afterEach, test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { betterAuth } from 'better-auth';
@@ -339,4 +340,62 @@ test('link freshness accepts one millisecond before five minutes and rejects the
   t.mock.timers.tick(1);
   assert.equal((await request('/spatial-auth/link', proof, current.cookie)).status, 403);
   assert.equal(verified, 1);
+});
+
+test('Google linking and reauthentication retain the canonical user with verified OIDC claims', async () => {
+  // Local JWKS fixture exercises Better Auth's real Google verifier, not Google services.
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'fixture-key', alg: 'RS256', use: 'sig' };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url === 'https://www.googleapis.com/oauth2/v3/certs') {
+      return Response.json({ keys: [jwk] });
+    }
+    return originalFetch(input, init);
+  };
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const token = (claims = {}, key = privateKey) => {
+    const now = Math.floor(Date.now() / 1000);
+    const header = encode({ alg: 'RS256', kid: 'fixture-key' });
+    const payload = encode({
+      iss: 'https://accounts.google.com', aud: 'fixture-web-client', sub: 'google-subject',
+      email: 'google-member@example.invalid', email_verified: true, name: 'Google Member',
+      nonce: 'fixture-server-nonce', iat: now, exp: now + 300, ...claims,
+    });
+    const content = header + '.' + payload;
+    return content + '.' + sign('RSA-SHA256', Buffer.from(content), key).toString('base64url');
+  };
+  try {
+    const { db, request } = await setup({
+      socialProviders: { google: { clientId: 'fixture-web-client', clientSecret: 'fixture-secret' } },
+      account: { accountLinking: { allowDifferentEmails: true } },
+    });
+    const current = await member(request, 'google-member');
+    const other = await member(request, 'other-member');
+    const credential = { provider: 'google', idToken: { token: token(), nonce: 'fixture-server-nonce' } };
+    const linked = await request('/link-social', credential, current.cookie);
+    assert.equal(linked.status, 200);
+    assert.equal(db.prepare("SELECT userId FROM account WHERE providerId = 'google'").get().userId, current.user.id);
+    const conflict = await request('/link-social', credential, other.cookie);
+    assert.equal(conflict.status, 409);
+    const signedIn = await request('/sign-in/social', credential);
+    assert.equal(signedIn.status, 200);
+    assert.equal((await signedIn.json()).user.id, current.user.id);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM user').get().count, 2);
+
+    const wrongKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
+    for (const invalid of [
+      { token: token({ iss: 'https://attacker.example' }), nonce: 'fixture-server-nonce' },
+      { token: token({ aud: 'another-client' }), nonce: 'fixture-server-nonce' },
+      { token: token({ exp: 1 }), nonce: 'fixture-server-nonce' },
+      { token: token(), nonce: 'different-nonce' },
+      { token: token({}, wrongKey), nonce: 'fixture-server-nonce' },
+    ]) {
+      const response = await request('/sign-in/social', { provider: 'google', idToken: invalid });
+      assert.equal(response.status, 401);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

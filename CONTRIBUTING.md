@@ -4,7 +4,7 @@ Welcome. Spatial Auth is a security-sensitive Better Auth and Expo Modules v2 li
 
 ## Development
 
-Use Node 22+, npm workspaces. Install with `npm install`, build with `npm run build`, check types with `npm run typecheck`, and run Jest tests with `npm test`. Expo Kotlin compilation requires a separately configured consuming Expo Android example and device flavor. No successful unit-test run substitutes for actual developer-proof verification.
+Use Node 22.13+, npm workspaces. Install with `npm install`, build with `npm run build`, check types with `npm run typecheck`, and run Jest tests with `npm test`. Expo Kotlin compilation requires a separately configured consuming Expo Android example and device flavor. No successful unit-test run substitutes for actual developer-proof verification.
 
 ## PR checklist
 

@@ -1,6 +1,6 @@
 # Spatial identity database invariants
 
-The Better Auth `account` table must enforce uniqueness across `(providerId, accountId)`. The plugin declares this compound index through Better Auth 1.7.7’s schema API. Declaration does not apply a migration or prove that an existing database has the index.
+The Better Auth `account` table must enforce uniqueness across `(providerId, accountId)`. The plugin declares this compound index through Better Auth 1.7.32’s schema API. Declaration does not apply a migration or prove that an existing database has the index.
 
 ## Host readiness
 

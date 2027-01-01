@@ -4,7 +4,7 @@ This integration snapshot combines PRs #5–#12 without merging or closing them.
 
 ## Reconciliation
 
-Source, tests and provider documentation are retained from those heads. The overlapping `packages/better-auth/package.json` edits are combined field by field: all public exports remain available, both database test suites run, and Better Auth plus `@better-auth/core` stay pinned at 1.7.7. The lockfile is the reviewed #5 lockfile; other branches add no dependencies. The contributor guide corrects the device-tool source to `callstack/agent-device`.
+Source, tests and provider documentation are retained from those heads. The overlapping `packages/better-auth/package.json` edits are combined field by field: all public exports remain available, both database test suites run, and Better Auth plus `@better-auth/core` were originally pinned at 1.7.7. The original integration used the reviewed #5 lockfile; other branches added no dependencies. The contributor guide corrects the device-tool source to `callstack/agent-device`.
 
 The additional public-export tests resolve through this package's own export map. They catch a missing module export or a dropped version pin after branch integration. The boundary script from #12 checks generated entry points and package isolation.
 
@@ -21,6 +21,12 @@ npm run typecheck
 npm run lint
 node scripts/verify-package-boundaries.mjs
 ```
+
+## Dependency refresh
+
+The integrated workspace now pins Better Auth and its core to 1.7.32, with Expo 58.1.5 and the React Native 0.88.2 version listed in that Expo release's bundled native modules. Expo's npm `next` tag is not the stable `latest` tag. TypeScript remains on 6.0.3 because the current TypeScript ESLint and ts-jest peer ranges do not support TypeScript 7. The Node type definitions follow the Node 22 CI baseline. The optional PICO account peer is provided by the consuming app; the public npm registry does not publish `@expo-pico/account`.
+
+The Node 22 clean-install suite includes a Google link, ownership conflict, and reauthentication test through the real Better Auth handler using a locally signed JWKS fixture. It rejects invalid signature, issuer, audience, expiry and nonce. This does not establish Google service access, a server-side one-use nonce store, native compilation, or device acceptance. The production audit is clean; the full development-tree audit still reports moderate transitive findings in Expo/Jest tooling, with no high or critical findings.
 
 ## Remaining release gates
 
