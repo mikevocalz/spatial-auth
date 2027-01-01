@@ -10,3 +10,4 @@ coverage/
 fixtures/android-host/android/
 fixtures/android-host/ios/
 fixtures/android-host/package-lock.json
+fixtures/pico-link-server/*.sqlite*
