@@ -61,6 +61,6 @@ jobs:
           ./node_modules/.bin/expo prebuild fixtures/android-host --platform android --no-install --template "$RUNNER_TEMP/$template" --skip-dependency-update expo,react,react-native,expo-spatial-auth
       - name: Compile all device flavors
         working-directory: fixtures/android-host/android
-        run: ./gradlew --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64 :app:assembleMobileDebug :app:assembleQuestDebug :app:assemblePicoDebug :app:assembleAndroidXRDebug
+        run: ./gradlew --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64 :app:assembleMobileDebug :app:assembleQuestDebug :app:assemblePicoDebug :app:assembleAndroidXRDebug :app:assembleMobileRelease :app:assembleQuestRelease :app:assemblePicoRelease :app:assembleAndroidXRRelease
       - name: Inspect APK provider isolation
         run: bash scripts/verify-android-apks.sh

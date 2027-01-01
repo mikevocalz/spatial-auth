@@ -18,6 +18,8 @@ android {
         buildConfigField "String", "META_HORIZON_APP_ID", "\"${metaAppId}\""
         minSdk safeExtGet('minSdkVersion', 24)
         missingDimensionStrategy "device", "mobile"
+        // Optional provider SDKs are absent from most app flavors by design.
+        consumerProguardFiles "consumer-rules.pro"
     }
     buildFeatures { buildConfig true }
 }

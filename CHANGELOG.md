@@ -8,6 +8,7 @@
 - Updated Google ID to 1.2.1, which the Kotlin 2.3 toolchain in SDK 59 can read. Regenerating a prior prebuild replaces the old 1.1.1 pin in place. Credential Manager stays on 1.6.0, the latest stable release.
 - Android CI now prebuilds from the SDK 59 bare template with NDK 28.2 (compileSdk 37, AGP 9.2, Kotlin 2.3.21).
 - Better Auth and its core stay pinned together at 1.7.32.
+- **Fix:** release (R8-minified) host builds failed with "Missing class" errors for the Meta Horizon and Google ID SDKs, which are `compileOnly` and present only in their own flavors. The module now ships `consumer-rules.pro` (`-dontwarn` for the optional SDKs, plus `-keepnames` for the classes its runtime probes look up). CI now assembles release builds of all four flavors.
 - Updated Jest and ESLint to their current compatible releases and migrated ESLint to flat configuration.
 - Added dependency audits, a signed local Google OIDC fixture, and an Android host build/APK isolation gate.
 
