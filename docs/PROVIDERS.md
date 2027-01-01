@@ -7,7 +7,7 @@
 | Provider | Client runtime | Primary API | Credential to backend | Identifier scope | State |
 | --- | --- | --- | --- | --- | --- |
 | Meta Horizon | Quest 3/3S / Horizon app | Kotlin Horizon Users | One-use UserProof nonce + app-scoped user ID | Meta app-scoped | Initial adapter source staged; device verify required |
-| PICO | PICO OS / Expo Android | Existing `@expo-pico/account` | PPS authorization code | PICO openUid subject | Native bridge exists; official server verification outstanding |
+| PICO | PICO OS / Expo Android | Existing `@expo-pico/account` | PPS authorization code | PICO openUid subject | Native bridge exists; server exchange implemented, awaiting headset sign-in test |
 | Google Android XR | Android XR / Credential Manager | Google ID credential | OIDC ID token + client-generated nonce | Google issuer + sub | Native bridge staged; Google provider linking required |
 | Snap Specs | Lens Studio/Snap Cloud | OS-mediated Snap Cloud session | Host-issued, one-use exchange ticket | Snap project/issuer scoped | Design only; do not enable without trusted bridge |
 | Web / iOS | Browser/native app | Better Auth social/email/passkeys | Provider-native callback | Per-provider | Uses host Better Auth implementation |
@@ -66,7 +66,48 @@ if (!response.authCode) throw new Error("PICO authorization code missing");
 
 The standalone package's §getPicoXRProof(picoAccount)§ accepts §@expo-pico/account§ as a host-provided adapter; it is not installed by Spatial Auth itself.
 
-Native platform user ID/profile data are **display-only** until verified by your application's server. Implement `verifyPicoAuthCode` using currently enabled PICO developer services, server-side credentials, official grant/code validation and a verified immutable subject. Different PICO PPS SDK generations use different surfaces; the app's actual configured PPS version governs the exchange. The library does not fabricate an unknown PICO token exchange URL.
+Native platform user ID/profile data are **display-only** until verified by your application's server. `spatial-auth/pico-server` does that verification with PICO's documented account-linking exchange:
+
+1. `POST /passport/open/access_token/` with `client_key` (App ID), `client_secret` (App Secret), the device's `code` and `grant_type=authorization_code`.
+2. `POST /passport/open/userinfo/` with the returned `open_id` and `access_token`. The profile must carry the same `open_id`.
+
+The host is `https://open-global.picoxr.com` outside mainland China and `https://openid.picovr.com` inside it. The App ID and App Secret are on the PPS Development Platform's **App Information** page. Keep the secret in server environment variables only.
+
+```ts
+import { createPicoOpenApiExchange, createPicoServerVerifier } from "spatial-auth/pico-server";
+
+const verifyPicoAuthCode = createPicoServerVerifier({
+  expectedAppId: process.env.PICO_PLATFORM_APP_ID!,
+  exchangeAndConsume: createPicoOpenApiExchange({
+    appId: process.env.PICO_PLATFORM_APP_ID!,
+    appSecret: process.env.PICO_PLATFORM_APP_SECRET!,
+    region: process.env.PICO_REGION === "chinaMainland" ? "chinaMainland" : "global",
+    // Optional: reject replays before they reach PICO. Must be atomic.
+    claimCode: (code) => codeStore.claimOnce(code),
+  }),
+});
+```
+
+Any PICO error, missing field, expired token or profile mismatch rejects the proof. PICO also refuses a code that was already redeemed. PICO's profile response echoes the requesting App ID as `client_key`; a different value rejects the proof.
+
+### PICO profile fields
+
+What PICO returns to the server for a signed-in user (observed from a real sign-in, January 2027):
+
+| PICO field | Spatial Auth | Stored on |
+|---|---|---|
+| `open_id` | account subject | `account.accountId` |
+| `nickname` | `name` | `user.name` |
+| `avatar` (HTTPS image URL on PICO's CDN) | `image` | `user.image` |
+| `scope` (for example `user_info`) | `scopes` | `account.scope` |
+
+A new PICO user starts with the nickname and avatar. For an existing user, `spatialAuth({ profileSync })` decides what happens on link and sign-in:
+
+- `if-empty` (default): fill `name` and `image` only when the user has none (an email user keeps their own name; a missing photo becomes the PICO avatar).
+- `always`: replace them with PICO's current values on every PICO sign-in.
+- `never`: leave the user record alone.
+
+Avatar URLs that are not HTTPS are dropped. PICO does not give apps its 3D avatars, age or email through this exchange. The device can read the age gate (`getAdultStatus()` in `@expo-pico/account`), but that value is not server-verified, so Spatial Auth does not store it.
 
 If verification cannot be completed with the approved service, PICO linking/sign-in must remain disabled with clear `PROVIDER_NOT_CONFIGURED` errors. Do not "temporarily" compare `openUid` from the headset as a bypass.
 
@@ -92,7 +133,7 @@ Android XR Credential Manager -> Google ID Token
 - Provider subject (`sub`) is the stable key. Email is profile/communication data and may change; matching email should never blindly overwrite existing app accounts.
 - Prompt for user consent and use only the scopes required for sign-in; Drive/Calendar permissions belong to separate authorization APIs.
 
-The installed Expo SDK's Kotlin compiler compatibility must be verified against Credential Manager/Google ID library metadata. A dependency that is "latest" but compiled with an unsupported Kotlin metadata version **cannot** ship. Current staged pins reflect compatibility work and must be reevaluated with CI and actual Android XR build tooling.
+The installed Expo SDK's Kotlin compiler compatibility must be verified against Credential Manager/Google ID library metadata. A dependency that is "latest" but compiled with an unsupported Kotlin metadata version **cannot** ship. With Expo SDK 59 (Kotlin 2.3.21) the module uses Credential Manager 1.6.0 and Google ID 1.2.1; all four fixture flavors must compile in the Android CI job before any pin changes. This is build evidence, not Android XR device acceptance.
 
 References:
 - https://developer.android.com/identity/sign-in/credential-manager-siwg

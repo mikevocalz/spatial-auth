@@ -1,6 +1,7 @@
 package expo.modules.spatialauth
 
 import android.os.Build
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -30,14 +31,14 @@ class ExpoSpatialAuthModule : Module() {
             }
         }
 
-        AsyncFunction("getMetaUserProfile") Coroutine {
+        AsyncFunction("getMetaUserProfile") Coroutine { ->
             if (!isMeta()) error("Meta Horizon OS identity is unavailable on this device")
             val context = appContext.reactContext?.applicationContext
                 ?: error("React context is unavailable")
             MetaHorizonBridge.getProfile(context, BuildConfig.META_HORIZON_APP_ID)
         }
 
-        AsyncFunction("getMetaUserProof") Coroutine {
+        AsyncFunction("getMetaUserProof") Coroutine { ->
             if (!isMeta()) error("Meta Horizon OS identity is unavailable on this device")
             val context = appContext.reactContext?.applicationContext
                 ?: error("React context is unavailable")

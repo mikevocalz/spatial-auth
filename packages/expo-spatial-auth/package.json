@@ -17,17 +17,18 @@
   "scripts": {
     "build": "tsc",
     "prepare": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src plugin --ext .ts --max-warnings 0"
   },
   "peerDependencies": {
-    "expo": ">=58.0.2 <59",
-    "react-native": ">=0.88.0-rc.3 <0.89"
+    "expo": ">=59.0.7 <60",
+    "react-native": ">=0.89.1 <0.90"
   },
   "devDependencies": {
-    "expo": "58.0.2",
-    "expo-modules-core": "58.0.11",
-    "react-native": "0.88.0-rc.3",
+    "expo": "59.0.7",
+    "expo-modules-core": "59.0.6",
+    "react-native": "0.89.1",
     "typescript": "~6.0.3"
   },
   "repository": {
@@ -48,6 +49,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@expo/config-plugins": "58.0.4"
+    "@expo/config-plugins": "59.0.4"
   }
 }
